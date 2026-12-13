@@ -1,32 +1,42 @@
 # kinesys service — upload a track, get a lyric video back
 
-Slice 1 (Dec 7, 2026) + manual render (Dec 8, 2026, 0.9.0): one
-user, one track, end to end. No login (Discord OAuth is a later
-slice), no community features. Uploading prepares the job
-(transcribe -> align -> stage); nothing renders until the
-playground's render button calls POST /jobs/{id}/render.
+the machine that listens to your song, reads your lyric sheet,
+and hands back a video of the words arriving one at a time like
+they mean it. slice 1 (Dec 7, 2026) + manual render (Dec 8,
+2026, 0.9.0): one user, one track, end to end. no login (Discord
+OAuth is a later slice), no community features — the bouncer has
+not been hired yet. uploading prepares the job (transcribe ->
+align -> stage); nothing renders until the playground's render
+button calls POST /jobs/{id}/render. the video waits for
+permission. polite of it.
 
 ## shape decision
 
 **FastAPI behind Caddy TLS on api.casuconsulto.click:8001**
 (`https://api.casuconsulto.click:8001/`), uvicorn on internal
-127.0.0.1:8002,
-systemd `kinesys.service` on the AWS box. Why this shape and not
-the alternatives:
+127.0.0.1:8002, systemd `kinesys.service` on the AWS box. why
+this shape and not the alternatives, a small museum of roads not
+taken:
 
-- **Vercel API routes proxying to EC2** — rejected. Uploads through
+- **Vercel API routes proxying to EC2** — rejected. uploads through
   Vercel serverless hit body-size limits and function timeouts, and a
-  render takes minutes. The playground stays on Vercel untouched.
+  render takes minutes. the playground stays on Vercel untouched,
+  sipping something cold, watching the box do the heavy lifting.
 - **A subdomain / Caddy route** — done Dec 7, 2026. `api.casuconsulto.click`
   already pointed at the box and Caddy already held a valid cert for it,
   so the route was just a new Caddy block (`https://api.casuconsulto.click:8001`
   -> 127.0.0.1:8002) with the service moved to the internal port first.
-  The gigglebitch API (`api.casuconsulto.click` -> :8000 on 443) was
-  untouched and verified still healthy after the reload.
+  the gigglebitch API (`api.casuconsulto.click` -> :8000 on 443) was
+  untouched and verified still healthy after the reload. two tenants,
+  one address, no drama.
 - **EC2-direct on its own port** — the gigglebitch API already runs
-  this way (:8000, http). Same pattern, isolated port, nothing shared.
+  this way (:8000, http). same pattern, isolated port, nothing shared.
+  if it ain't broke, clone it and change the number.
 
 ## endpoints
+
+the whole public surface. it fits in a table because it is
+genuinely this small.
 
 | method | path | what |
 |---|---|---|
@@ -43,39 +53,46 @@ the alternatives:
 
 ## pipeline per job
 
+four acts. the track enters as audio and leaves as typography
+with a pulse.
+
 1. **transcribe** — `pipeline/transcribe_upload.py`: ffmpeg decode to
    16kHz mono wav, faster-whisper **small** int8 CPU, `initial_prompt`
    seeded from the uploaded lyrics, `vad_filter=False`,
-   `word_timestamps=True`. Timings only — whisper's words are never
-   trusted. (Standalone version of the proven `transcribe_track.py`;
-   no Suno DB involved.)
+   `word_timestamps=True`. timings only — whisper's words are never
+   trusted. whisper is a clock here, not a witness. (standalone version
+   of the proven `transcribe_track.py`; no Suno DB involved.)
 2. **align** — `pipeline/align_upload.py`: the uploaded lyric sheet
    parsed into sung lines (blank lines skipped, `[tags]` are section
    markers, `[voice 1]`/`[voice 2]` split oz/aux, otherwise one
    `solo` voice), difflib SequenceMatcher against whisper tokens,
-   same interpolation + polish as the proven `align.py`. The generic
+   same interpolation + polish as the proven `align.py`. the generic
    aligner reproduces the proven dj-guest alignment exactly
-   (75 lines, 74 matched / 1 interp, zero diffs).
+   (75 lines, 74 matched / 1 interp, zero diffs). the copy matches
+   the original down to the last shrug.
 3. **stage** — if a `.play`/`.strat` was uploaded, the DSL v0.1
    compiler (`pipeline/dsl/`, verbatim) compiles it to v2 plan JSON
-   and stores it. **The job then rests in `ready_to_render`** —
+   and stores it. **the job then rests in `ready_to_render`** —
    nothing renders until POST /jobs/{id}/render arrives with the
-   playground's playbook (or a re-render request). A render with a
+   playground's playbook (or a re-render request). a render with a
    playbook renders through `render_plan.py` with the playground's
    strategies workspace-first; a render with no playbook renders
    the staged plan (default fly-in/scale driver, or the uploaded
-   .play/.strat).
+   .play/.strat). the job sits in the green room, warmed up,
+   waiting for its cue.
 4. **render** — `pipeline/render_service.py`: generic version of the
    proven `render_flyin_scale.py` (demo_song, 9/9 frame checks):
    center-stack fly-in + scale tween, one word at a time, 0.3s fixed
-   IN, voice colors oz white / aux gold / solo white. Frames piped
+   IN, voice colors oz white / aux gold / solo white. frames piped
    to ffmpeg: **1024×1024, h264 crf 20, aac 192k** — the same output
-   spec as the proven renders.
+   spec as the proven renders. square, because the feed is square
+   and we have made our peace with it.
 
-Jobs run **one at a time** (the t3.micro has 909Mi RAM; whisper
-small needs the 2GB swapfile `deploy.sh` creates). The rest wait in
-a FIFO queue. A service restart marks interrupted jobs failed
-rather than leaving them stuck.
+jobs run **one at a time** (the t3.micro has 909Mi RAM; whisper
+small needs the 2GB swapfile `deploy.sh` creates). the rest wait
+in a FIFO queue, like civilized processes. a service restart
+marks interrupted jobs failed rather than leaving them stuck in
+limbo forever, which is the kindest thing a restart can do.
 
 ## layout
 
@@ -95,11 +112,28 @@ kinesys-service/
 
 ## deploy
 
+deploys go through the deployment driver, like everything else
+around here:
+
 ```bash
-./deploy.sh   # from the VM; box, key and awscli default to the live
-              # values in deploy.sh — override with env or
-              # ~/.config/kinesys/deploy.env (see configuration)
+~/workspace/deploy-budget/driver/deploy.py <slug> --channel service \
+  --what "..." --why-prod "..." --verified "..."
 ```
+
+honest status: **this service has no deploy-budget registry
+entry yet**, so there is no slug to put in that command — the
+`kinesys` slug is the web frontend, not this service. the
+bootstrap is a registry entry (service channel: systemd unit +
+caddy handles + env-file assembly from the manifest) whose
+manifest encodes what `deploy.sh` does today — rsync to the box,
+remote setup, the aws security-group step, and the smoke test —
+so the old steps survive as the spec for the manifest, not as a
+pathway anyone runs by hand. once registered, a deploy counts as
+successful only when the driver-minted token is observed live at
+`/.deploy-token` on the deployed surface; a green command with
+no token is not a deploy, it is a rumor. (preview-first applies
+to the web surfaces at `<label>.preview.casuconsulto.click`; a
+service like this one ships through the service channel.)
 
 ## configuration
 
@@ -108,7 +142,8 @@ account is a user config var, not a hardcoded literal — so a fork
 can point it at its own domain / box / thing. pattern
 (wake-trigger): **env var > config file > default**, and every
 default is the exact value that works today, so a fresh clone runs
-with nothing set.
+with nothing set. defaults that work, config for when your life
+differs from ours.
 
 - server config file: `~/.config/kinesys/config.json` — keys
   `playground_origin`, `composer_base`, `service_base`. a bad or
@@ -143,19 +178,24 @@ with nothing set.
 
 ## limits (0.9.0, honest)
 
+the part where we confess, in writing, before you find out the
+fun way:
+
 - https via Caddy on api.casuconsulto.click:8001; the box IP URL is dead.
 - one job at a time; a 4.5-minute track takes ~10–20 minutes wall
   clock (transcribe + 24fps render on 2 vCPU) — but prepare and
   render are separate now, so the wait splits across the two steps.
+  two smaller waits, which somehow feels like progress.
 - audio cap 100MB; mp3/wav/m4a/flac/ogg/aac/opus.
 - lyrics optional: no sheet means whisper's auto-transcription is
-  the lyric lines, marked unreliable.
+  the lyric lines, marked unreliable. whisper heard what it heard.
 - no auth, no per-user anything: anyone with the URL can submit
-  and list jobs. Discord OAuth is the next slice.
+  and list jobs. Discord OAuth is the next slice. until then, the
+  door is open and the guest book is public.
 - jobs are not retried after a restart (marked failed, resubmit) —
   except `ready_to_render` jobs, which rest through a restart and
-  can still be rendered.
-```
+  can still be rendered. the ones already dressed for the stage
+  survive the blackout.
 
 ## next slice (not this one)
 
@@ -167,8 +207,6 @@ with nothing set.
   not invent it).
 - faster renders (bigger box, or `-preset veryfast` if quality
   holds), job retry after restart, retention/cleanup policy.
-```
-
 
 ## box notes (ec2, not in this repo)
 
@@ -179,4 +217,5 @@ with nothing set.
   06:11 utc dec 8 restarted the service mid-render and killed job
   7ad712f23e66 38.8s in. with the pin, library upgrades no longer
   restart kinesys — it restarts on the next deploy instead. if the
-  box is ever rebuilt, re-apply this pin.
+  box is ever rebuilt, re-apply this pin. the upgrade gremlin has
+  been formally uninvited.
