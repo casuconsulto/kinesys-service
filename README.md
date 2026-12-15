@@ -104,6 +104,29 @@ kinesys-service/
   data/                — job dirs (gitignored, lives on the box)
 ```
 
+## vendored dsl copy
+
+`pipeline/dsl/` is a vendored copy of the canonical kinesys DSL at
+`~/workspace/suno/lyric-video/dsl/`. That tree is not a git repo, so
+this repo's copy plus the hash manifest
+`pipeline/dsl-vendored.sha256` are the versioned record. Never
+hand-edit `pipeline/dsl/`: edit canonical, then sync — copy and
+manifest are rewritten as one deliberate act and committed together:
+
+```bash
+node scripts/sync-dsl.mjs           # canonical -> pipeline/dsl/ + manifest
+node scripts/sync-dsl.mjs --check   # verify only; exit 1 on divergence
+```
+
+`pipeline/test_vendored_dsl.py` asserts vendored-vs-manifest in the
+test suite (and canonical-vs-manifest when canonical is present on
+the machine), so drift fails tests instead of being a memory.
+Excluded from copy/manifest: `__pycache__/`, `*.pyc`, and `vscode/`
+(the editor extension lives only in canonical). Canonical path
+override: `KINESYS_DSL_CANONICAL=/path/to/dsl`. This enforcement is
+the bacchus-nauer §12.1 stopgap; slice 1 replaces the copy with
+generated artifacts.
+
 ## deploy
 
 ```bash
