@@ -631,10 +631,14 @@ class Resolver:
         name = use["strategy"]
         ns = use.get("namespace")
         version = use.get("version")
-        if ns == "handle":
+        # "namespace" holds the actual handle ("oz" for
+        # use "@oz/the slam"); None = unqualified, "system" = the
+        # built-in library, anything else is a @handle/ use
+        if ns and ns != "system":
             raise RenderPlanError(
-                f"use \"@{name}\" — @handle/ namespaces have no registry "
-                "in this service yet, so the strategy cannot be resolved")
+                f"use \"@{ns}/{name}\" — @handle/ namespaces have no "
+                "registry in this service yet, so the strategy cannot "
+                "be resolved")
         if ns == "system":
             names = sorted(self.system_library.system_names())
             if name not in names and self._norm(name) not in names:

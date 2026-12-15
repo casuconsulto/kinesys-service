@@ -965,10 +965,16 @@ def render_job(job_id: str, body: RenderBody):
         for use in _plan_uses(plan):
             name = use.get("strategy", "")
             ns = use.get("namespace")
-            if ns == "handle":
+            # the parser stores the actual handle in "namespace"
+            # ("oz" for use "@oz/the slam"); anything that is not
+            # None (unqualified) or "system" is a @handle/ use
+            if ns and ns != "system":
                 raise HTTPException(400, detail={
                     "valid": False, "layers": 0,
-                    "errors": [f"use \"@{name}\" has no registry"],
+                    "errors": [f"use \"@{ns}/{name}\" — @handle/ "
+                               "namespaces have no registry in this "
+                               "service, so it cannot be resolved at "
+                               "render time"],
                     "warnings": [], "normalized": None})
             if ns == "system":
                 if (name not in system_names
@@ -1299,11 +1305,15 @@ def _validate_dsl(dsl_text):
                 "normalized": None}
     warnings = []
     for use in _plan_uses(plan):
-        if use.get("namespace") == "handle":
+        # "namespace" holds the actual handle ("oz"), not the
+        # literal string "handle"; None = unqualified, "system" =
+        # the built-in library, anything else is a @handle/ use
+        ns = use.get("namespace")
+        if ns and ns != "system":
             warnings.append(
-                f"use \"@{use['strategy']}\" — @handle/ namespaces "
-                "have no registry in this service; resolution is "
-                "deferred to render time")
+                f"use \"@{ns}/{use['strategy']}\" — @handle/ "
+                "namespaces have no registry in this service; "
+                "resolution is deferred to render time")
     layers = len(plan["sections"]) if plan.get("kind") == "playbook" else 1
     return {"valid": True, "layers": layers, "errors": [],
             "warnings": warnings, "normalized": plan}
