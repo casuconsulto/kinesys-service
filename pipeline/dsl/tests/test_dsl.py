@@ -1588,5 +1588,42 @@ class TestBackground(unittest.TestCase):
         self.assertEqual(kinds, ["footage", "sample", "clip"])
 
 
+class TestEasings(unittest.TestCase):
+    # The agreed easing set (bacchus-nauer section 12.1): exactly the
+    # five the renderer implements (pipeline/kinetic.py EASINGS in
+    # kinesys-service; spec: "easings (same names as kinetic.py)").
+    # The TypeScript playground once offered ten (ease-in-*, snap);
+    # those are not DSL easings and must stay rejected here.
+    AGREED = {"linear", "ease_out_quad", "ease_out_cubic",
+              "ease_in_out_cubic", "ease_out_back"}
+
+    def _strategy(self, easing):
+        return compile_source(
+            'strategy "t" {\n'
+            f'  scale: 1.4 -> 1.0, 0.35s fixed, {easing}\n'
+            '}\n',
+            filename="t.strat",
+        )
+
+    def test_agreed_easing_set_is_exactly_the_five(self):
+        from dsl.parser import EASINGS
+        self.assertEqual(EASINGS, self.AGREED)
+        for name in sorted(self.AGREED):
+            for written in (name, name.replace("_", "-")):
+                plan = self._strategy(written)
+                self.assertEqual(plan["moves"][0]["easing"], name)
+
+    def test_playground_only_easings_are_rejected(self):
+        for name in ("ease-in-quad", "ease-in-cubic", "ease-in-out-quad",
+                     "ease-in-back"):
+            with self.assertRaises(DSLError, msg=name) as ctx:
+                self._strategy(name)
+            self.assertIn("unknown easing", str(ctx.exception))
+        # snap does not even look like an easing name to the parser
+        with self.assertRaises(DSLError) as ctx:
+            self._strategy("snap")
+        self.assertIn("unexpected clause 'snap'", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

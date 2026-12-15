@@ -1,0 +1,96 @@
+"""Easings drift pin (bacchus-nauer section 12.1).
+
+Truth, established from the renderer: pipeline/kinetic.py implements
+exactly five easing functions, Tween asserts membership, and
+render_plan._check_easing raises on anything else -- so a sixth name
+reaching render is a hard error, never a fallback. The DSL spec says
+the same ("easings (same names as kinetic.py)"). The TypeScript
+playground offered ten names (ease-in-quad/cubic/back,
+ease-in-out-quad, snap) that python rejects and the renderer cannot
+execute; the agreed set is the renderer's five, and every hand list
+on the python/service side must equal it until bacchus-nauer slice 1
+single-sources the list.
+
+Run from ~/workspace/kinesys-service/pipeline:
+    python -m unittest test_easings -v
+"""
+import ast
+import os
+import re
+import unittest
+
+import kinetic
+import render_plan as rp
+from dsl.parser import EASINGS as PARSER_EASINGS
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+AGREED = {"linear", "ease_out_quad", "ease_out_cubic",
+          "ease_in_out_cubic", "ease_out_back"}
+PLAYGROUND_ONLY = {"ease_in_quad", "ease_in_cubic", "ease_in_out_quad",
+                   "ease_in_back", "snap"}
+
+
+def _server_easings():
+    # server.py needs fastapi to import; read its EASINGS literal
+    # from source instead of importing it
+    with open(os.path.join(ROOT, "server.py"), encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    for node in tree.body:
+        if (isinstance(node, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == "EASINGS"
+                        for t in node.targets)):
+            return set(ast.literal_eval(node.value))
+    raise AssertionError("no EASINGS assignment in server.py")
+
+
+def _builder_prompt_easings():
+    with open(os.path.join(HERE, "builder.py"), encoding="utf-8") as fh:
+        text = fh.read()
+    m = re.search(r"Easings: ([^.]+)\.", text)
+    if not m:
+        raise AssertionError("no 'Easings:' list in builder.py prompt")
+    return {name.strip().replace("-", "_")
+            for name in m.group(1).replace("\n", " ").split(",")}
+
+
+def _spec_easings():
+    path = os.path.join(HERE, "dsl", "dsl-spec-2026-12-04.md")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    m = re.search(r"easings \(same names as `kinetic\.py`[^)]*\):\n"
+                  r"(.+?)\n\n", text, re.DOTALL)
+    if not m:
+        raise AssertionError("no easings list in the dsl spec")
+    return {name.replace("-", "_")
+            for name in re.findall(r"`([^`]+)`", m.group(1))}
+
+
+class TestEasingsAgree(unittest.TestCase):
+    def test_renderer_implements_exactly_the_agreed_five(self):
+        self.assertEqual(set(kinetic.EASINGS), AGREED)
+        for name, fn in kinetic.EASINGS.items():
+            self.assertAlmostEqual(fn(0.0), 0.0, msg=name)
+            self.assertAlmostEqual(fn(1.0), 1.0, msg=name)
+
+    def test_every_hand_list_equals_the_agreed_five(self):
+        self.assertEqual(set(PARSER_EASINGS), AGREED, "dsl parser")
+        self.assertEqual(_server_easings(), AGREED, "server /prims")
+        self.assertEqual(_builder_prompt_easings(), AGREED,
+                         "builder prompt")
+        self.assertEqual(_spec_easings(), AGREED, "dsl spec")
+
+    def test_unimplemented_easing_is_a_render_error(self):
+        for name in sorted(PLAYGROUND_ONLY):
+            with self.assertRaises(rp.RenderPlanError, msg=name):
+                rp._check_easing({"easing": name})
+            with self.assertRaises(AssertionError, msg=name):
+                kinetic.Tween("opacity", 0.0, 1.0, 0.0, 1.0,
+                              easing=name)
+        for name in sorted(AGREED):
+            self.assertEqual(rp._check_easing({"easing": name}), name)
+
+
+if __name__ == "__main__":
+    unittest.main()
