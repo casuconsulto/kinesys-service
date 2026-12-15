@@ -3,6 +3,8 @@
 Usage (from ~/workspace/suno/lyric-video):
     python -m dsl compile <file.strat|file.play> [--out plan.json]
                        [--compact] [--registry namespaces.json]
+    python -m dsl serialize <file.strat|file.play>
+                       [--registry namespaces.json]
     python -m dsl system
 
 ``compile`` prints the compiled v2 staging-plan JSON to stdout, or
@@ -14,6 +16,10 @@ file:line:col location and exits 1 -- never a traceback.
 @system/ references are always checked against the built-in system
 library; unqualified references are never checked (workspace-first).
 
+``serialize`` prints the canonical DSL text for a file (parse, then
+serialize the AST -- see serializer.py for what canonicalization
+keeps and drops).
+
 ``system`` lists the built-in system strategy library.
 """
 
@@ -21,7 +27,7 @@ import argparse
 import json
 import sys
 
-from . import DSLError, compile_source
+from . import DSLError, compile_source, serialize_source
 
 
 def _load_registry(path):
@@ -94,6 +100,28 @@ def _cmd_compile(args):
     return 0
 
 
+def _cmd_serialize(args):
+    try:
+        with open(args.file, "r", encoding="utf-8") as fh:
+            source = fh.read()
+    except OSError as exc:
+        print(f"dsl: cannot read {args.file}: {exc}", file=sys.stderr)
+        return 2
+    namespaces = None
+    if args.registry:
+        namespaces = _load_registry(args.registry)
+        if namespaces is None:
+            return 2
+    try:
+        text = serialize_source(source, filename=args.file,
+                                namespaces=namespaces)
+    except DSLError as exc:
+        print(f"dsl: {exc}", file=sys.stderr)
+        return 1
+    sys.stdout.write(text)
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="dsl",
@@ -111,11 +139,20 @@ def main(argv=None):
     compile_cmd.add_argument("--registry", default=None,
                              help="JSON file mapping a handle to its "
                              "strategies, for checking @handle/ references")
+    serialize_cmd = sub.add_parser(
+        "serialize", help="print canonical DSL text for a file")
+    serialize_cmd.add_argument("file", help="DSL source file")
+    serialize_cmd.add_argument("--registry", default=None,
+                               help="JSON file mapping a handle to its "
+                               "strategies, for checking @handle/ "
+                               "references")
     sub.add_parser("system", help="list the built-in system strategy library")
     args = parser.parse_args(argv)
 
     if args.command == "system":
         return _cmd_system()
+    if args.command == "serialize":
+        return _cmd_serialize(args)
     return _cmd_compile(args)
 
 

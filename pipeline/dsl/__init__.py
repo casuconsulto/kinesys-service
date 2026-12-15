@@ -1,5 +1,6 @@
 """Kinetic typography DSL (v0.3): parse DSL text, compile it to a v2
-staging-plan JSON the renderer consumes.
+staging-plan JSON the renderer consumes, serialize an AST back to
+canonical DSL text.
 
 Two dialects, one grammar: a file is either a ``strategy`` or a
 ``playbook``. See dsl-spec-2026-12-04.md for the full grammar (v0.3:
@@ -9,6 +10,7 @@ fractional stretch, ``stretch 1/2``).
 from .compiler import compile_ast, compile_source
 from .errors import DSLError
 from .parser import parse_source
+from .serializer import serialize_ast, serialize_source
 from .system_library import (
     list_system_strategies,
     load_system_strategy,
@@ -17,5 +19,6 @@ from .system_library import (
 
 __all__ = [
     "DSLError", "parse_source", "compile_source", "compile_ast",
+    "serialize_ast", "serialize_source",
     "system_names", "load_system_strategy", "list_system_strategies",
 ]
