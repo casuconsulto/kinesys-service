@@ -9,11 +9,13 @@ playground offered ten names (ease-in-quad/cubic/back,
 ease-in-out-quad, snap) that python rejects and the renderer cannot
 execute; the agreed set is the renderer's five, and every hand list
 on the python/service side must equal it bacchus-nauer slice 1
-single-sources the list in pipeline/declaration.json; parser,
-server, and builder prompt now derive from the generated tables
-(pipeline/_bacchus_tables.py), and this test pins the derivation
-plus the two remaining hand copies (kinetic.py functions, the dsl
-spec prose).
+single-sources the list in pipeline/declaration.json; parser and
+server derive from the generated tables
+(pipeline/_bacchus_tables.py), the builder prompt is the generated
+pipeline/llm-prompt.txt (bacchus-nauer spec §4.11 — the easings
+list inside it is a vocabulary expansion), and this test pins the
+derivations plus the two remaining hand copies (kinetic.py
+functions, the dsl spec prose).
 
 Run from ~/workspace/kinesys-service/pipeline:
     python -m unittest test_easings -v
@@ -50,17 +52,21 @@ def _server_easings():
 
 
 def _builder_prompt_easings():
-    # builder.py derives the guide's easings list from the generated
-    # tables via an @@EASINGS@@ placeholder; pin the wiring and
-    # evaluate the same join against the tables
+    # the builder serves the generated prompt; pin the wiring in
+    # builder.py, then read the easings list out of the generated
+    # text itself (the "easings:" name-list line)
     with open(os.path.join(HERE, "builder.py"), encoding="utf-8") as fh:
         text = fh.read()
-    if "@@EASINGS@@" not in text or \
-            '", ".join(_tables.ENUMS["easings"])' not in text:
-        raise AssertionError("builder.py no longer derives its "
-                             "easings list from _bacchus_tables")
-    import _bacchus_tables as tables
-    return {name.replace("-", "_") for name in tables.ENUMS["easings"]}
+    if "_generated_prompt_text" not in text or "llm-prompt.txt" not in text:
+        raise AssertionError("builder.py no longer serves the "
+                             "generated llm-prompt.txt")
+    with open(os.path.join(HERE, "llm-prompt.txt"), encoding="utf-8") as fh:
+        prompt = fh.read()
+    m = re.search(r"^easings: (.+)$", prompt, re.MULTILINE)
+    if not m:
+        raise AssertionError("no easings list in generated llm-prompt.txt")
+    return {name.strip().replace("-", "_")
+            for name in m.group(1).split(",")}
 
 
 def _spec_easings():

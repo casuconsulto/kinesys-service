@@ -8,7 +8,8 @@ consuming record). Generated artifacts landed here:
   pipeline/_bacchus_tables.py       python tables (parser/server/builder)
   pipeline/dsl/_bacchus_tables.py   same bytes, vendored with the dsl
   pipeline/cheat-sheet.md           generated cheat sheet
-  pipeline/llm-prompt.txt           generated llm prompt grammar text
+  pipeline/llm-prompt.txt           generated llm prompt (builder system prompt)
+  pipeline/llm-help.json            generated dsl_help topic lookup
   pipeline/dsl/.github/copilot-instructions.md  generated (vendored)
 
 This test always checks the hash stamps agree (declaration bytes ->
@@ -19,7 +20,8 @@ byte for byte. Regenerate with:
 
     bacchus generate pipeline/declaration.json <outdir>
 
-then copy tables.py/cheat-sheet.md/llm-prompt.txt/copilot-instructions.md
+then copy tables.py/cheat-sheet.md/llm-prompt.txt/llm-help.json/
+copilot-instructions.md
 to the homes above and re-run scripts/sync-dsl.mjs for the vendored
 copies (canonical dsl first: _bacchus_tables.py and
 .github/copilot-instructions.md live there too).
@@ -45,6 +47,7 @@ LANDED = {
                   os.path.join("dsl", "_bacchus_tables.py")],
     "cheat-sheet.md": ["cheat-sheet.md"],
     "llm-prompt.txt": ["llm-prompt.txt"],
+    "llm-help.json": ["llm-help.json"],
     "copilot-instructions.md": [
         os.path.join("dsl", ".github", "copilot-instructions.md")],
 }
