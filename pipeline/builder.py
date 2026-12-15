@@ -114,7 +114,7 @@ RULES:
   Never invent a strategy name. @handle/ namespaces are NOT connected — never use them.
 - `use "name" @ v2` pins a version; unpinned floats to latest. `use "name" as
   "slam-1"` names the invocation so a link can aim at it.
-- Layouts: line | center-stack | structure | pun. A layout belongs at the top
+- Layouts: @@LAYOUTS@@. A layout belongs at the top
   of a strategy; a playbook never sets one (a section that needs a different
   layout calls a strategy that has it).
 - Targets (granularity): word | line | char | phrase | block | element | section.
@@ -126,8 +126,7 @@ RULES:
   A prim is `<attribute>: <from> -> <to>, <duration>, <easing>` — duration is
   `0.35s fixed` (fixed seconds from the unit's sung start) or `stretch` (runs
   across the unit's sung duration). Default duration mode is stretch, default
-  easing is linear. Easings: linear, ease-out-quad, ease-out-cubic,
-  ease-in-out-cubic, ease-out-back. Other clauses, comma-separated, any order:
+  easing is linear. Easings: @@EASINGS@@. Other clauses, comma-separated, any order:
   `hold 0.2s`, `stagger 0.35` (fraction of the window, 0..1), `on <target>`.
 - Addressing: word[3], word[3] of line 9, line[12], words 2..5 of line[3],
   chars of word[3], group[hook], spawned[dust], or the bare granularity
@@ -189,6 +188,18 @@ set_apply_mode and draft then.
   then the FULL updated playbook in one fenced ```dsl code block, and nothing
   else after the block.
 """
+
+# The easings/layouts lists in the guide derive from the bacchus-nauer
+# declaration (pipeline/declaration.json -> pipeline/_bacchus_tables.py)
+# so the prompt cannot drift from the parser. The generated
+# pipeline/llm-prompt.txt is the full derived grammar text; the guide
+# above stays hand-written because it also carries apply-mode and
+# reply-shape instructions that are not grammar.
+import _bacchus_tables as _tables  # noqa: E402
+
+KINESYS_DSL_GUIDE = KINESYS_DSL_GUIDE.replace(
+    "@@EASINGS@@", ", ".join(_tables.ENUMS["easings"])).replace(
+    "@@LAYOUTS@@", " | ".join(_tables.ENUMS["layouts"]))
 
 TOOLS_HINT = (
     "\n\nTOOLS — use them instead of guessing when you are unsure: "

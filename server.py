@@ -186,101 +186,83 @@ async def _cors_playground_reads(request, call_next):
 COMPOSER_BASE = "https://kinesys.casuconsulto.click/playground"
 SERVICE_BASE = "https://api.casuconsulto.click:8001"
 
-# The 10 layer-0 prims (design doc layer 0): one entry each with the
-# attribute's meaning, unit, range, default, and DSL syntax. This is
-# the registry the DSL editor reads — the single source for
-# autocomplete/docs, after the gigglebitch plan's GET
-# /builder/primitives (here it is GET /prims).
+# The 10 layer-0 prims: name, description, and slots derive from the
+# bacchus-nauer declaration (pipeline/declaration.json, generated into
+# pipeline/_bacchus_tables.py — do not hand-edit; change the
+# declaration and regenerate). The overlay below is the service's own
+# presentation data the declaration does not carry (unit/range/
+# default phrasing for GET /prims). This is the registry the DSL
+# editor reads — the single source for autocomplete/docs, after the
+# gigglebitch plan's GET /builder/primitives (here it is GET /prims).
+import sys as _sys
+_sys.path.insert(0, os.path.join(HERE, "pipeline"))
+import _bacchus_tables as _tables  # noqa: E402
+
+_PRIM_OVERLAY = {'position': {'unit': 'px (or % of the 1024px frame)',
+              'range': None,
+              'default': '0px -> 0px (no movement)',
+              'duration_default': 'fixed 0.3s',
+              'dsl_syntax': 'position: y +180px -> 0px, 0.3s fixed, '
+                            'ease-out-cubic'},
+ 'scale': {'unit': 'ratio',
+           'range': '> 0 (no cap)',
+           'default': '1.0',
+           'duration_default': 'fixed 0.35s',
+           'dsl_syntax': 'scale: 1.4 -> 1.0, 0.35s fixed, '
+                         'ease-out-back'},
+ 'rotation': {'unit': 'deg',
+              'range': None,
+              'default': '0deg',
+              'duration_default': 'fixed 0.35s',
+              'dsl_syntax': 'rotation: pivot (50%, -120%), -38deg -> '
+                            '0deg, 0.35s fixed, ease-out-back'},
+ 'opacity': {'unit': 'ratio 0..1',
+             'range': [0, 1],
+             'default': '1.0',
+             'duration_default': 'stretch',
+             'dsl_syntax': 'opacity: 0 -> 1, stretch'},
+ 'color': {'unit': 'hex #rrggbb or white/black/gold/green/pink/cyan',
+           'range': None,
+           'default': 'white',
+           'duration_default': 'fixed 0.08s',
+           'dsl_syntax': 'color: white -> #00ff66, 0.2s fixed'},
+ 'blur': {'unit': 'px',
+          'range': '>= 0',
+          'default': '0px',
+          'duration_default': 'fixed 0.15s',
+          'dsl_syntax': 'blur: 8px -> 0px, 0.3s fixed'},
+ 'tracking': {'unit': 'px',
+              'range': None,
+              'default': '0px',
+              'duration_default': 'stretch',
+              'dsl_syntax': 'tracking: 0px -> 26px, stretch'},
+ 'kerning': {'unit': 'px',
+             'range': None,
+             'default': '0px',
+             'duration_default': 'stretch',
+             'dsl_syntax': 'kerning: pair "av", 0px -> -2px, stretch'},
+ 'skew': {'unit': 'deg',
+          'range': None,
+          'default': '0deg',
+          'duration_default': 'fixed 0.3s',
+          'dsl_syntax': 'skew: -12deg -> 0deg, 0.3s fixed'},
+ 'content': {'unit': 'text',
+             'range': None,
+             'default': None,
+             'duration_default': 'fixed 0.1s',
+             'dsl_syntax': 'content: swap to "text" | content: replace '
+                           '"old" with "new" [morph chars]'}}
+
 PRIMS = [
-    {"name": "position",
-     "description": "pixel offset from the element's slot; the tween "
-                    "moves the element from the from-offset to the "
-                    "to-offset",
-     "unit": "px (or % of the 1024px frame)",
-     "range": None,
-     "default": "0px -> 0px (no movement)",
-     "duration_default": "fixed 0.3s",
-     "dsl_syntax": "position: y +180px -> 0px, 0.3s fixed, ease-out-cubic"},
-    {"name": "scale",
-     "description": "uniform multiplier on the element's settled size",
-     "unit": "ratio",
-     "range": "> 0 (no cap)",
-     "default": "1.0",
-     "duration_default": "fixed 0.35s",
-     "dsl_syntax": "scale: 1.4 -> 1.0, 0.35s fixed, ease-out-back"},
-    {"name": "rotation",
-     "description": "degrees, about the element centre; a pivot "
-                    "makes it a swing — an external pivot rotates the "
-                    "element about that point",
-     "unit": "deg",
-     "range": None,
-     "default": "0deg",
-     "duration_default": "fixed 0.35s",
-     "dsl_syntax": "rotation: pivot (50%, -120%), -38deg -> 0deg, "
-                   "0.35s fixed, ease-out-back"},
-    {"name": "opacity",
-     "description": "how visible the element is; 0 is invisible, "
-                    "1 is solid",
-     "unit": "ratio 0..1",
-     "range": [0, 1],
-     "default": "1.0",
-     "duration_default": "stretch",
-     "dsl_syntax": "opacity: 0 -> 1, stretch"},
-    {"name": "color",
-     "description": "text colour; the text image is re-rendered "
-                    "through the tween",
-     "unit": "hex #rrggbb or white/black/gold/green/pink/cyan",
-     "range": None,
-     "default": "white",
-     "duration_default": "fixed 0.08s",
-     "dsl_syntax": "color: white -> #00ff66, 0.2s fixed"},
-    {"name": "blur",
-     "description": "gaussian blur radius; a blur-to-sharp entrance "
-                    "snaps into focus",
-     "unit": "px",
-     "range": ">= 0",
-     "default": "0px",
-     "duration_default": "fixed 0.15s",
-     "dsl_syntax": "blur: 8px -> 0px, 0.3s fixed"},
-    {"name": "tracking",
-     "description": "uniform letter spacing; a tracking spread opens "
-                    "the letters up and closes them again",
-     "unit": "px",
-     "range": None,
-     "default": "0px",
-     "duration_default": "stretch",
-     "dsl_syntax": "tracking: 0px -> 26px, stretch"},
-    {"name": "kerning",
-     "description": "spacing for one letter pair (e.g. \"av\"); "
-                    "without a pair it is uniform spacing, i.e. "
-                    "tracking",
-     "unit": "px",
-     "range": None,
-     "default": "0px",
-     "duration_default": "stretch",
-     "dsl_syntax": "kerning: pair \"av\", 0px -> -2px, stretch"},
-    {"name": "skew",
-     "description": "shear angle; strongest at character level",
-     "unit": "deg",
-     "range": None,
-     "default": "0deg",
-     "duration_default": "fixed 0.3s",
-     "dsl_syntax": "skew: -12deg -> 0deg, 0.3s fixed"},
-    {"name": "content",
-     "description": "discrete text substitution — swap the whole text "
-                    "at a time, or replace a substring (morph "
-                    "animates only what changed, char by char; the "
-                    "renderer renders a morph as a swap)",
-     "unit": "text",
-     "range": None,
-     "default": None,
-     "duration_default": "fixed 0.1s",
-     "dsl_syntax": "content: swap to \"text\" | content: replace "
-                   "\"old\" with \"new\" [morph chars]"},
+    {"name": p["name"], "description": p["description"],
+     "slots": p.get("slots") or [],
+     **_PRIM_OVERLAY[p["name"]]}
+    for p in _tables.TABLES["prims"]
 ]
 
-EASINGS = ["linear", "ease_out_quad", "ease_out_cubic",
-           "ease_in_out_cubic", "ease_out_back"]
+# Easings derive from the declaration (dsl hyphen spelling); the
+# service speaks the underscored internal names.
+EASINGS = [name.replace("-", "_") for name in _tables.ENUMS["easings"]]
 
 
 @app.on_event("startup")

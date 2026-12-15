@@ -8,13 +8,16 @@ the same ("easings (same names as kinetic.py)"). The TypeScript
 playground offered ten names (ease-in-quad/cubic/back,
 ease-in-out-quad, snap) that python rejects and the renderer cannot
 execute; the agreed set is the renderer's five, and every hand list
-on the python/service side must equal it until bacchus-nauer slice 1
-single-sources the list.
+on the python/service side must equal it bacchus-nauer slice 1
+single-sources the list in pipeline/declaration.json; parser,
+server, and builder prompt now derive from the generated tables
+(pipeline/_bacchus_tables.py), and this test pins the derivation
+plus the two remaining hand copies (kinetic.py functions, the dsl
+spec prose).
 
 Run from ~/workspace/kinesys-service/pipeline:
     python -m unittest test_easings -v
 """
-import ast
 import os
 import re
 import unittest
@@ -33,26 +36,31 @@ PLAYGROUND_ONLY = {"ease_in_quad", "ease_in_cubic", "ease_in_out_quad",
 
 
 def _server_easings():
-    # server.py needs fastapi to import; read its EASINGS literal
-    # from source instead of importing it
+    # server.py needs fastapi to import; it derives EASINGS from the
+    # generated tables, so pin the derivation in source and evaluate
+    # the same expression against the tables
     with open(os.path.join(ROOT, "server.py"), encoding="utf-8") as fh:
-        tree = ast.parse(fh.read())
-    for node in tree.body:
-        if (isinstance(node, ast.Assign)
-                and any(isinstance(t, ast.Name) and t.id == "EASINGS"
-                        for t in node.targets)):
-            return set(ast.literal_eval(node.value))
-    raise AssertionError("no EASINGS assignment in server.py")
+        text = fh.read()
+    if 'EASINGS = [name.replace("-", "_") for name in ' \
+            '_tables.ENUMS["easings"]]' not in text:
+        raise AssertionError("server.py no longer derives EASINGS "
+                             "from _bacchus_tables")
+    import _bacchus_tables as tables
+    return {name.replace("-", "_") for name in tables.ENUMS["easings"]}
 
 
 def _builder_prompt_easings():
+    # builder.py derives the guide's easings list from the generated
+    # tables via an @@EASINGS@@ placeholder; pin the wiring and
+    # evaluate the same join against the tables
     with open(os.path.join(HERE, "builder.py"), encoding="utf-8") as fh:
         text = fh.read()
-    m = re.search(r"Easings: ([^.]+)\.", text)
-    if not m:
-        raise AssertionError("no 'Easings:' list in builder.py prompt")
-    return {name.strip().replace("-", "_")
-            for name in m.group(1).replace("\n", " ").split(",")}
+    if "@@EASINGS@@" not in text or \
+            '", ".join(_tables.ENUMS["easings"])' not in text:
+        raise AssertionError("builder.py no longer derives its "
+                             "easings list from _bacchus_tables")
+    import _bacchus_tables as tables
+    return {name.replace("-", "_") for name in tables.ENUMS["easings"]}
 
 
 def _spec_easings():
