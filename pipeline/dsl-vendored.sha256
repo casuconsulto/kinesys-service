@@ -2,10 +2,10 @@
 # canonical: ~/workspace/suno/lyric-video/dsl/ (unversioned).
 # regenerate only via scripts/sync-dsl.mjs; commit copy +
 # manifest together. format: <sha256>  <path under pipeline/dsl/>
-a66c0e7c557edb43cee9c58c73538b1c2115ef27af8fb48fe91f115fc04eaf19  .github/copilot-instructions.md
+71c646803510a783c49a206ddb627044bcde86f80b5819975057866b348cf75f  .github/copilot-instructions.md
 b6840a757b9ccfd9a47620efe5e86da3481c3a7ed0b61f70348052a2ff043b96  __init__.py
 17f83b7c4d6188c0267887d52ef91f708d9be526f72430fd58e547daea9d74e9  __main__.py
-4d4a6529825bb2664b735c094e212f8ff9607ae3ea4adf35dc3cc724aa8f47e8  _bacchus_tables.py
+df5db92b7235c723de27ce427addd55f5cfebec9c81be7a1e6fba3dd2e49277f  _bacchus_tables.py
 71c35c614fe2b526ee62b63ceb8a9d1ff3daa0f15e2f5211e7581ecaffe44137  ast_nodes.py
 cc2264c3f85fa1bec4b6b735c9f736539f0e7e324df3247677a9e73f0e8c72dc  compiler.py
 f4fbb506b482a178a8280f2611e5249c3c96b9bf073ed8d5e63225240dd9b6f4  dsl-spec-2026-12-04.md
