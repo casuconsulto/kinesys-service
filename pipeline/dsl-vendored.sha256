@@ -2,13 +2,13 @@
 # canonical: ~/workspace/suno/lyric-video/dsl/ (unversioned).
 # regenerate only via scripts/sync-dsl.mjs; commit copy +
 # manifest together. format: <sha256>  <path under pipeline/dsl/>
-862bf4d75299eec7b39b2347bf5ba7f4c20880d9cac87f69a1a2b9a2a07df2c3  .github/copilot-instructions.md
+db2b259b5cba59b41b1f886f0a0468e292a638a1636d67b18bc1db44fe9079f7  .github/copilot-instructions.md
 b6840a757b9ccfd9a47620efe5e86da3481c3a7ed0b61f70348052a2ff043b96  __init__.py
 17f83b7c4d6188c0267887d52ef91f708d9be526f72430fd58e547daea9d74e9  __main__.py
-e4063b5ea9f0bdf12ef48da51b9bd3658ed27267cdd7604bda55babf3dd24b77  _bacchus_tables.py
+28c5b3c155f789146269735ad2fa36b64bc785d93e59ed92266276b1e1bab278  _bacchus_tables.py
 71c35c614fe2b526ee62b63ceb8a9d1ff3daa0f15e2f5211e7581ecaffe44137  ast_nodes.py
 cc2264c3f85fa1bec4b6b735c9f736539f0e7e324df3247677a9e73f0e8c72dc  compiler.py
-f4fbb506b482a178a8280f2611e5249c3c96b9bf073ed8d5e63225240dd9b6f4  dsl-spec-2026-12-04.md
+1ae1326d71558facbb80056012a70c40d09030db5628bdd883d07c802f6e9616  dsl-spec-2026-12-04.md
 27a5c83d56ec83a214695b9d918fe456cc45047045530a9558fd751ca8db42b8  errors.py
 b7d055deacae53d8a58d9c1c4f00014dded375069921382e4d480e245bc5a621  examples/background.play
 daeb17c3723fd29e418e402ae66711acdffb873dc00a05110430441f0323bbc6  examples/demo-song.play
@@ -27,4 +27,4 @@ ba4eecb571f98ee59c74e9d3c3d50f1dd0007beae4ed591f461ab6f7cff18c90  system/scanlin
 bfc1ded22e07151663da33a2c234860df9af62b09c8909ff85e86c5c499f4f36  system/word-fly-in.strat
 c96748e28c2e052a54c48273cc631b24e7ebf1eb3ae54d2d255dfe645351f7ea  system_library.py
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  tests/__init__.py
-06bfb7c2174387082aa9a560c629f7a95f6c7cbaa4e41ae55bffe6900d83388e  tests/test_dsl.py
+bf3606ab359ab936fabb3bc5323c6c89e5967d7c71b9c07480075459c873d6f4  tests/test_dsl.py

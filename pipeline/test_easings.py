@@ -1,13 +1,15 @@
 """Easings drift pin (bacchus-nauer section 12.1).
 
 Truth, established from the renderer: pipeline/kinetic.py implements
-exactly five easing functions, Tween asserts membership, and
-render_plan._check_easing raises on anything else -- so a sixth name
-reaching render is a hard error, never a fallback. The DSL spec says
-the same ("easings (same names as kinetic.py)"). The TypeScript
-playground offered ten names (ease-in-quad/cubic/back,
-ease-in-out-quad, snap) that python rejects and the renderer cannot
-execute; the agreed set is the renderer's five, and every hand list
+the easing functions, Tween asserts membership, and
+render_plan._check_easing raises on anything else -- so an unknown
+name reaching render is a hard error, never a fallback. The DSL spec
+says the same ("easings (same names as kinetic.py)"). The agreed set
+was the renderer's five until 2026-12-15, when ease-in-cubic and snap
+(the playground's easeIn/snap, whose serializer spellings both parsers
+rejected) were declared end to end -- declaration, both parsers,
+renderer -- closing bacchus-nauer gap 5. The agreed set is now seven,
+and every hand list
 on the python/service side must equal it bacchus-nauer slice 1
 single-sources the list in pipeline/declaration.json; parser and
 server derive from the generated tables
@@ -32,9 +34,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 AGREED = {"linear", "ease_out_quad", "ease_out_cubic",
-          "ease_in_out_cubic", "ease_out_back"}
-PLAYGROUND_ONLY = {"ease_in_quad", "ease_in_cubic", "ease_in_out_quad",
-                   "ease_in_back", "snap"}
+          "ease_in_out_cubic", "ease_out_back",
+          "ease_in_cubic", "snap"}
+# still undeclared: names neither parser nor renderer knows
+UNDECLARED = {"ease_in_quad", "ease_in_out_quad", "ease_in_back"}
 
 
 def _server_easings():
@@ -82,13 +85,13 @@ def _spec_easings():
 
 
 class TestEasingsAgree(unittest.TestCase):
-    def test_renderer_implements_exactly_the_agreed_five(self):
+    def test_renderer_implements_exactly_the_agreed_seven(self):
         self.assertEqual(set(kinetic.EASINGS), AGREED)
         for name, fn in kinetic.EASINGS.items():
             self.assertAlmostEqual(fn(0.0), 0.0, msg=name)
             self.assertAlmostEqual(fn(1.0), 1.0, msg=name)
 
-    def test_every_hand_list_equals_the_agreed_five(self):
+    def test_every_hand_list_equals_the_agreed_seven(self):
         self.assertEqual(set(PARSER_EASINGS), AGREED, "dsl parser")
         self.assertEqual(_server_easings(), AGREED, "server /prims")
         self.assertEqual(_builder_prompt_easings(), AGREED,
@@ -96,7 +99,7 @@ class TestEasingsAgree(unittest.TestCase):
         self.assertEqual(_spec_easings(), AGREED, "dsl spec")
 
     def test_unimplemented_easing_is_a_render_error(self):
-        for name in sorted(PLAYGROUND_ONLY):
+        for name in sorted(UNDECLARED):
             with self.assertRaises(rp.RenderPlanError, msg=name):
                 rp._check_easing({"easing": name})
             with self.assertRaises(AssertionError, msg=name):
@@ -104,6 +107,41 @@ class TestEasingsAgree(unittest.TestCase):
                               easing=name)
         for name in sorted(AGREED):
             self.assertEqual(rp._check_easing({"easing": name}), name)
+
+
+class TestNewEasingsParity(unittest.TestCase):
+    # gap 5: ease_in_cubic/snap must match the playground formulas
+    # exactly (prims.ts ease(): easeIn t^3, snap 1-(1-t)^6), pinned
+    # as literal values so a formula edit on either side fails here
+    # or in the ts probe, never silently.
+    SAMPLES = {
+        "ease_in_cubic": {0.25: 0.015625, 0.5: 0.125, 0.75: 0.421875},
+        "snap": {0.25: 0.822021484375, 0.5: 0.984375,
+                 0.75: 0.999755859375},
+    }
+
+    def test_numeric_parity_with_playground(self):
+        for name, samples in self.SAMPLES.items():
+            for t, want in samples.items():
+                self.assertAlmostEqual(kinetic.EASINGS[name](t), want,
+                                       places=12, msg=f"{name}({t})")
+
+    def test_new_easings_parse_and_render(self):
+        from dsl import compile_source
+        for written, internal in (("ease-in-cubic", "ease_in_cubic"),
+                                  ("ease_in_cubic", "ease_in_cubic"),
+                                  ("snap", "snap")):
+            for clause in (written, f"ease {written}"):
+                plan = compile_source(
+                    'strategy "t" {\n'
+                    f'  scale: 1.4 -> 1.0, 0.35s fixed, {clause}\n'
+                    '}\n', filename="t.strat")
+                self.assertEqual(plan["moves"][0]["easing"], internal)
+            tween = kinetic.Tween("opacity", 0.0, 1.0, 0.0, 1.0,
+                                  easing=internal)
+            self.assertAlmostEqual(tween.value_at(0.5),
+                                   self.SAMPLES[internal][0.5],
+                                   places=12)
 
 
 if __name__ == "__main__":

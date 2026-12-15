@@ -1589,13 +1589,16 @@ class TestBackground(unittest.TestCase):
 
 
 class TestEasings(unittest.TestCase):
-    # The agreed easing set (bacchus-nauer section 12.1): exactly the
-    # five the renderer implements (pipeline/kinetic.py EASINGS in
-    # kinesys-service; spec: "easings (same names as kinetic.py)").
-    # The TypeScript playground once offered ten (ease-in-*, snap);
-    # those are not DSL easings and must stay rejected here.
+    # The agreed easing set (bacchus-nauer section 12.1, extended
+    # 2026-12-15 gap 5): exactly the seven the renderer implements
+    # (pipeline/kinetic.py EASINGS in kinesys-service; spec: "easings
+    # (same names as kinetic.py)"). ease-in-cubic and snap are the
+    # playground's easeIn/snap, declared so every internal playground
+    # easing round-trips dsl text; the remaining playground-era names
+    # (ease-in-quad etc.) are not DSL easings and stay rejected.
     AGREED = {"linear", "ease_out_quad", "ease_out_cubic",
-              "ease_in_out_cubic", "ease_out_back"}
+              "ease_in_out_cubic", "ease_out_back",
+              "ease_in_cubic", "snap"}
 
     def _strategy(self, easing):
         return compile_source(
@@ -1605,7 +1608,7 @@ class TestEasings(unittest.TestCase):
             filename="t.strat",
         )
 
-    def test_agreed_easing_set_is_exactly_the_five(self):
+    def test_agreed_easing_set_is_exactly_the_seven(self):
         from dsl.parser import EASINGS
         self.assertEqual(EASINGS, self.AGREED)
         for name in sorted(self.AGREED):
@@ -1613,16 +1616,23 @@ class TestEasings(unittest.TestCase):
                 plan = self._strategy(written)
                 self.assertEqual(plan["moves"][0]["easing"], name)
 
-    def test_playground_only_easings_are_rejected(self):
-        for name in ("ease-in-quad", "ease-in-cubic", "ease-in-out-quad",
-                     "ease-in-back"):
+    def test_undeclared_easings_are_rejected(self):
+        for name in ("ease-in-quad", "ease-in-out-quad", "ease-in-back"):
             with self.assertRaises(DSLError, msg=name) as ctx:
                 self._strategy(name)
             self.assertIn("unknown easing", str(ctx.exception))
-        # snap does not even look like an easing name to the parser
-        with self.assertRaises(DSLError) as ctx:
-            self._strategy("snap")
-        self.assertIn("unexpected clause 'snap'", str(ctx.exception))
+
+    def test_ease_in_cubic_and_snap_all_spellings(self):
+        # gap 5: bare and ease-clause forms, hyphen and underscore
+        for clause, internal in (
+                ("ease-in-cubic", "ease_in_cubic"),
+                ("ease_in_cubic", "ease_in_cubic"),
+                ("ease ease-in-cubic", "ease_in_cubic"),
+                ("ease ease_in_cubic", "ease_in_cubic"),
+                ("snap", "snap"),
+                ("ease snap", "snap")):
+            plan = self._strategy(clause)
+            self.assertEqual(plan["moves"][0]["easing"], internal, clause)
 
 
 if __name__ == "__main__":

@@ -53,12 +53,24 @@ def ease_out_back(p, s=1.70158):
     c3 = c1 + 1.0
     return 1.0 + c3 * (p - 1.0) ** 3 + c1 * (p - 1.0) ** 2
 
+def ease_in_cubic(p):
+    # slow start, cubic acceleration -- the playground easeIn (t^3),
+    # declared in the dsl 2026-12-15 (bacchus-nauer gap 5)
+    return p ** 3
+
+def snap(p):
+    # very fast start, sextic settle -- the playground snap
+    # (1-(1-t)^6), declared in the dsl 2026-12-15 (gap 5)
+    return 1.0 - (1.0 - p) ** 6
+
 EASINGS = {
     "linear": linear,
     "ease_out_quad": ease_out_quad,
     "ease_out_cubic": ease_out_cubic,
     "ease_in_out_cubic": ease_in_out_cubic,
     "ease_out_back": ease_out_back,
+    "ease_in_cubic": ease_in_cubic,
+    "snap": snap,
 }
 
 MODES = ("stretch", "fixed")
