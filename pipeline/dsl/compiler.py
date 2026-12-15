@@ -1,4 +1,4 @@
-"""Compiler: DSL AST -> v2 staging-plan JSON (v0.2).
+"""Compiler: DSL AST -> v2 staging-plan JSON (v0.3).
 
 The output shape is the v2 staging plan the playground exports: moves
 (prims), directives (creates, builds), links, addresses, groups. It is a

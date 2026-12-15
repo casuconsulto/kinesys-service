@@ -1,4 +1,4 @@
-"""Recursive descent parser for the kinetic typography DSL (v0.2).
+"""Recursive descent parser for the kinetic typography DSL (v0.3).
 
 One grammar, two dialects: a file is either a ``strategy`` or a
 ``playbook``. The playbook dialect is the strategy dialect plus song

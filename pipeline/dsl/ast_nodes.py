@@ -1,4 +1,4 @@
-"""AST nodes for the kinetic typography DSL (v0.2).
+"""AST nodes for the kinetic typography DSL (v0.3).
 
 The parser builds these; the compiler walks them into staging-plan JSON.
 Targets are plain data: ``kind`` plus whichever of index / line / of /

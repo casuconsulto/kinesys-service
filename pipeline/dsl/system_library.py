@@ -1,4 +1,4 @@
-"""The system strategy library (v0.2).
+"""The system strategy library (v0.3).
 
 Predefined strategies shipped with the DSL: the glitch treatments
 (rgb-split, scanlines, flicker) plus core defaults (line fade,

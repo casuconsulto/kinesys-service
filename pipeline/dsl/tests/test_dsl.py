@@ -1,4 +1,4 @@
-"""Tests for the kinetic typography DSL (v0.2).
+"""Tests for the kinetic typography DSL (v0.3).
 
 Run from ~/workspace/suno/lyric-video:
     python -m unittest dsl.tests.test_dsl -v

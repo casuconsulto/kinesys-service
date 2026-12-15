@@ -1,4 +1,4 @@
-"""CLI for the kinetic typography DSL (v0.2).
+"""CLI for the kinetic typography DSL (v0.3).
 
 Usage (from ~/workspace/suno/lyric-video):
     python -m dsl compile <file.strat|file.play> [--out plan.json]

@@ -58,8 +58,8 @@ the alternatives:
    same interpolation + polish as the proven `align.py`. The generic
    aligner reproduces the proven dj-guest alignment exactly
    (75 lines, 74 matched / 1 interp, zero diffs).
-3. **stage** — if a `.play`/`.strat` was uploaded, the DSL v0.1
-   compiler (`pipeline/dsl/`, verbatim) compiles it to v2 plan JSON
+3. **stage** — if a `.play`/`.strat` was uploaded, the DSL v0.3
+   compiler (`pipeline/dsl/`, vendored — see below) compiles it to v2 plan JSON
    and stores it. **The job then rests in `ready_to_render`** —
    nothing renders until POST /jobs/{id}/render arrives with the
    playground's playbook (or a re-render request). A render with a
@@ -97,7 +97,7 @@ kinesys-service/
   pipeline/
     kinetic.py         — layer-0 renderer (verbatim, proven Dec 4)
     transcribe_upload.py / align_upload.py / render_service.py
-    dsl/               — DSL v0.1 parser+compiler (verbatim)
+    dsl/               — DSL v0.3 parser+compiler (vendored, see below)
   static/index.html    — upload page (drag-and-drop, no login UI)
   kinesys.service      — systemd unit (uvicorn 127.0.0.1:8002)
   deploy.sh            — rsync + remote setup + SG + smoke test

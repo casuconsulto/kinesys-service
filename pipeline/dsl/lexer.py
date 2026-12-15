@@ -1,4 +1,4 @@
-"""Tokenizer for the kinetic typography DSL (v0.2).
+"""Tokenizer for the kinetic typography DSL (v0.3).
 
 Line-oriented: newlines are significant (they end statements) except
 inside parentheses and square brackets, where they are ignored.
