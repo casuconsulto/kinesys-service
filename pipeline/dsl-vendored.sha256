@@ -2,9 +2,10 @@
 # canonical: ~/workspace/suno/lyric-video/dsl/ (unversioned).
 # regenerate only via scripts/sync-dsl.mjs; commit copy +
 # manifest together. format: <sha256>  <path under pipeline/dsl/>
-86852b96f28d1cabbbf21088213dd33a8d9827fea2a249940361862998d61e52  .github/copilot-instructions.md
+a66c0e7c557edb43cee9c58c73538b1c2115ef27af8fb48fe91f115fc04eaf19  .github/copilot-instructions.md
 b6840a757b9ccfd9a47620efe5e86da3481c3a7ed0b61f70348052a2ff043b96  __init__.py
 17f83b7c4d6188c0267887d52ef91f708d9be526f72430fd58e547daea9d74e9  __main__.py
+4d4a6529825bb2664b735c094e212f8ff9607ae3ea4adf35dc3cc724aa8f47e8  _bacchus_tables.py
 71c35c614fe2b526ee62b63ceb8a9d1ff3daa0f15e2f5211e7581ecaffe44137  ast_nodes.py
 cc2264c3f85fa1bec4b6b735c9f736539f0e7e324df3247677a9e73f0e8c72dc  compiler.py
 f4fbb506b482a178a8280f2611e5249c3c96b9bf073ed8d5e63225240dd9b6f4  dsl-spec-2026-12-04.md
@@ -15,7 +16,7 @@ df4062d94f58945f96140f7bd6e5561bf636df5b529409a279d7eccb6de870e8  examples/glitc
 b4d33b0921463bb18cebeb3bd84d1e44550fa05d458418b6c131ba6d4a195c2e  examples/namespaces.play
 de5e6a35ba943169e31335cbd958f16a37fd7b7b57d54355515367009c54f400  examples/the-slam.strat
 f5ce671d50f1d7666adf3d04e339f568b6a9fec106d81982b5a1fd4cf405f9fb  lexer.py
-46110ff5dc24363f302499e93d697a208f10d10c73bcdb41bf9a1a153b613cf1  parser.py
+6f8de972d985827191059017b3f83008d0c45f27008ddfc57eb9517843addc98  parser.py
 197938c2e6943332cd0b472ae75431428a23f3938812de9d27cf6580c10a4a84  system/flicker.strat
 20a237a586f71077be97f5d7708d5c0aec1f1da2d0fc7cce9c1e41b91a5f9c01  system/letter-reveal.strat
 bb285df1c774db71a22987a01960608c390d47fedd0456ffd7562d5014d8145f  system/line-fade.strat

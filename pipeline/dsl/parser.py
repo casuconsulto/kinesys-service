@@ -18,40 +18,63 @@ Statements are newline-terminated; blocks use ``{ ... }``.
 import re
 from fractions import Fraction
 
+from . import _bacchus_tables as _tables
 from . import ast_nodes as ast
 from .errors import DSLError
 from .lexer import tokenize
 from .system_library import system_names
 
-ATTRIBUTES = {
-    "position", "scale", "rotation", "opacity", "color",
-    "blur", "tracking", "kerning", "skew", "content",
+# Vocabulary constants derive from the bacchus-nauer declaration
+# (declarations/kinesys.json in the bacchus-nauer repo), generated
+# into _bacchus_tables.py — do not hand-edit either; change the
+# declaration and regenerate. Easings are declared in dsl hyphen
+# spelling; the parser's internal names are underscored.
+ATTRIBUTES = set(_tables.PRIM_NAMES)
+LAYOUTS = set(_tables.ENUMS["layouts"])
+GRANULARITIES = set(_tables.ENUMS["granularities"])
+EASINGS = {name.replace("-", "_") for name in _tables.ENUMS["easings"]}
+NAMED_COLORS = {e["name"]: e["description"]
+                for e in _tables.TABLES["enums"]["colors"]}
+NAMED_PALETTES = {name for c in _tables.TABLES["catalogs"]
+                  if c["name"] == "palettes" for name in c["entries"]}
+EVENTS = set(_tables.ENUMS["events"])
+PLACES = set(_tables.ENUMS["places"])
+TARGET_STARTERS = (GRANULARITIES - {"char"}) | {
+    "words", "lines", "characters", "group", "spawned",
 }
-LAYOUTS = {"line", "center-stack", "structure", "pun"}
-GRANULARITIES = {
-    "word", "line", "char", "chars", "phrase", "block", "element", "section",
-}
-EASINGS = {
-    "linear", "ease_out_quad", "ease_out_cubic",
-    "ease_in_out_cubic", "ease_out_back",
-}
-NAMED_COLORS = {
-    "white": "#ffffff", "black": "#000000", "gold": "#ffd166",
-    "green": "#00ff66", "pink": "#ff00c8", "cyan": "#00e5d0",
-}
-NAMED_PALETTES = {"default", "neon", "oz", "aux"}
-EVENTS = {"lands", "starts", "ends"}
-PLACES = {"corner", "center", "top", "bottom", "left", "right"}
-TARGET_STARTERS = {
-    "word", "words", "line", "lines", "chars", "characters",
-    "group", "spawned", "phrase", "block", "element", "section",
-}
-UNIT_KINDS = {"text", "svg", "formula"}
+UNIT_KINDS = set(_tables.ENUMS["unit-kinds"])
 # wordy aliases for attribute names, so the spec's own examples
 # compile: `rotate: ...` means the rotation prim.
-ALIASES = {"rotate": "rotation"}
-BUILD_SHAPES = {"square", "grid", "arc", "row", "column"}
-BUILD_PERSISTS = {"section", "song", "phrase"}
+ALIASES = {alias: p["name"] for p in _tables.TABLES["prims"]
+           for alias in p.get("aliases") or []}
+BUILD_SHAPES = set(_tables.ENUMS["build-shapes"])
+BUILD_PERSISTS = set(_tables.ENUMS["build-persists"])
+
+
+def _context_flags(context, allow_group=None):
+    """The _parse_body allow_* flags for one declared context.
+
+    Context legality is declaration data (bacchus-nauer spec 4.5):
+    statement shapes and meta lines legal in each body kind. The
+    eight flags derive from that table instead of being spelled out
+    at every call site. allow_group overrides the table for the
+    on-target body, which inherits group legality from its enclosing
+    body.
+    """
+    ctx = _tables.TABLES["contexts"][context]
+    statements = set(ctx.get("statements") or [])
+    meta = set(ctx.get("meta") or [])
+    return {
+        "allow_section": "block-section" in statements,
+        "allow_use": "reference" in statements,
+        "allow_meta": "layout" in meta,
+        "allow_group": ("definition-group" in statements
+                        if allow_group is None else allow_group),
+        "allow_phrase": "phrase per line" in meta,
+        "allow_voices": "voices" in meta,
+        "allow_background": "background" in meta,
+        "allow_output": "output" in meta,
+    }
 # units a condition on an attribute may be written in (None = bare number)
 _CONDITION_UNITS = {
     "position": {"px"}, "scale": {None, "%"}, "rotation": {"deg"},
@@ -196,7 +219,7 @@ class Parser:
             self.next()
             version = int(self._expect_number().value)
         self._expect("{")
-        body = self._parse_body(allow_section=False, allow_use=True)
+        body = self._parse_body(**_context_flags("strategy"))
         self._expect("}")
         return ast.Strategy(
             name=name, version=version,
@@ -225,9 +248,7 @@ class Parser:
         # (0.9.8) a playbook may declare its output size with
         # `output 1280 x 720 [, 24 fps]`; a section may declare a
         # `background ...` layer (footage under the type).
-        body = self._parse_body(allow_section=True, allow_use=True,
-                                allow_meta=False, allow_voices=True,
-                                allow_output=True)
+        body = self._parse_body(**_context_flags("playbook"))
         self._expect("}")
         # (0.9.5) every section voice must be declared in the voices
         # block -- an undeclared voice is a compile error, located
@@ -1198,8 +1219,8 @@ class Parser:
         self._expect_kw("on")
         target = self.parse_target()
         self._expect("{")
-        inner = self._parse_body(allow_section=False, allow_use=False,
-                                 allow_meta=False, allow_group=allow_group)
+        inner = self._parse_body(
+            **_context_flags("on-target", allow_group=allow_group))
         self._expect("}")
         for prim in inner.moves:
             if prim.target is None:
@@ -1373,8 +1394,7 @@ class Parser:
         moves = []
         if self.peek().type == "{":
             self.next()
-            inner = self._parse_body(allow_section=False, allow_use=False,
-                                     allow_meta=False, allow_group=False)
+            inner = self._parse_body(**_context_flags("create"))
             if inner.directives:
                 self.error(
                     "directives can't nest inside a create -- put the inner "
@@ -1519,8 +1539,7 @@ class Parser:
         moves = []
         if self.peek().type == "{":
             self.next()
-            inner = self._parse_body(allow_section=False, allow_use=False,
-                                     allow_meta=False, allow_group=False)
+            inner = self._parse_body(**_context_flags("build"))
             if inner.directives:
                 self.error(
                     "directives can't nest inside a build -- put the inner "
@@ -1695,9 +1714,7 @@ class Parser:
         if time is not None and voice is None and self._accept(","):
             voice, voice_line, voice_col = self._parse_voice_clause()
         self._expect("{")
-        body = self._parse_body(allow_section=False, allow_use=True,
-                                allow_meta=False, allow_group=False,
-                                allow_phrase=True, allow_background=True)
+        body = self._parse_body(**_context_flags("section"))
         self._expect("}")
         if body.phrase_per_line and rng is None:
             self.error(
