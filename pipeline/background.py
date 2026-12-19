@@ -20,10 +20,13 @@ frame stays visible. When the output aspect matches the source
 aspect — the expected case, since the playbook's `output` follows
 the source — there are no bars at all.
 
-Footage and clip playback decode sequentially through one ffmpeg
-pipe per layer (the render loop walks t monotonically, so a
-forward-only decoder is enough; a backward jump restarts the pipe
-with -ss). Sampled frames are extracted one at a time with ffmpeg
+Footage and clip playback decode sequentially through an ffmpeg
+pipe (the render loop walks t monotonically, so a forward-only
+decoder is enough; a backward jump restarts the pipe with -ss).
+Exactly one decoder process exists at a time across all sections:
+the compositor closes a section's decoder when the render moves
+past it (2026-12-18 — before that, decoders accumulated per
+section and took the EC2 box down). Sampled frames are extracted one at a time with ffmpeg
 -ss seeks and cached as JPEGs in a temp dir, so a long section
 never holds more than a few frames in memory — the box has 909MiB
 and a full 343s video decoded to RAM would not fit. The sampled
@@ -273,7 +276,8 @@ class _StreamDecoder:
         if self.proc is not None:
             try:
                 self.proc.kill()
-            except OSError:
+                self.proc.wait(timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
                 pass
             self.proc = None
             self.next_idx = None
@@ -317,8 +321,13 @@ class BackgroundLayer:
         self.src_duration = info["duration"]
         self.src_fps = info["fps"]
         self._src_size = (info["width"], info["height"])
-        self._decoder = _StreamDecoder(
-            path, info["width"], info["height"], out_w, out_h, fps)
+        # Only footage/clip stream through a decoder. Sample layers
+        # extract frames one at a time and never touch it, so they
+        # don't get one (2026-12-18 feeder-leak fix).
+        self._decoder = None
+        if self.kind in ("footage", "clip"):
+            self._decoder = _StreamDecoder(
+                path, info["width"], info["height"], out_w, out_h, fps)
         if self.kind == "sample":
             hold = float(spec.get("hold") or DEFAULT_SAMPLE_HOLD)
             group = int(spec.get("group") or DEFAULT_SAMPLE_GROUP)
@@ -430,11 +439,30 @@ class BackgroundCompositor:
                 out_w, out_h, fps, tmpdir))
 
     def frame_at(self, t):
-        """(PIL RGB image or None, memoization key or None)."""
+        """(PIL RGB image or None, memoization key or None).
+
+        Exactly one decoder ffmpeg exists at a time: the active
+        section's. Every inactive layer's decoder is closed here.
+        Before this (2026-12-18), each footage section spawned its
+        own decoder and the previous sections' decoders stayed
+        alive, blocked on pipes nobody read, for the whole render
+        — a playbook with N footage sections accumulated N decoder
+        processes. On the 2-core/909MiB EC2 box that took the host
+        down (load 24, every site timing out) during a 22-section
+        render. The render loop walks t monotonically, so a closed
+        section never becomes active again; if one somehow did,
+        its decoder restarts lazily on the next frame_at."""
+        active = None
         for layer in self.layers:
             if layer.start <= t < layer.end:
-                return layer.frame_at(t)
-        return None, None
+                active = layer
+                break
+        for layer in self.layers:
+            if layer is not active:
+                layer.close()
+        if active is None:
+            return None, None
+        return active.frame_at(t)
 
     def close(self):
         for layer in self.layers:

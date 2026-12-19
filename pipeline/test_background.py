@@ -315,6 +315,60 @@ class TestLayers(BackgroundTestBase):
         self.assertIsNone(img)
         comp.close()
 
+    def test_exactly_one_decoder_across_sections(self):
+        # Regression (2026-12-18): decoders accumulated per footage
+        # section — each section spawned its own decoder ffmpeg and
+        # the previous sections' stayed alive for the whole render,
+        # taking the EC2 box down (load 24) on a 22-section job.
+        # Walking t across sections must keep <= 1 decoder process
+        # alive at every instant, and close() must leave none.
+        def live_decoders(comp):
+            n = 0
+            for layer in comp.layers:
+                dec = layer._decoder
+                if dec is not None and dec.proc is not None \
+                        and dec.proc.poll() is None:
+                    n += 1
+            return n
+
+        comp = bg.BackgroundCompositor(
+            [{"start": 0.0, "end": 1.0,
+              "spec": {"kind": "footage", "asset": "source.mp4"},
+              "section": "a"},
+             {"start": 1.0, "end": 2.0,
+              "spec": {"kind": "sample", "asset": "source.mp4",
+                       "seed": 3, "hold": 0.5, "group": 1},
+              "section": "b"},
+             {"start": 2.0, "end": 3.0,
+              "spec": {"kind": "footage", "asset": "source.mp4"},
+              "section": "c"},
+             {"start": 3.0, "end": 4.0,
+              "spec": {"kind": "clip", "asset": "source.mp4",
+                       "start": 0.5, "end": 1.5},
+              "section": "d"},
+             {"start": 4.0, "end": 5.0,
+              "spec": {"kind": "footage", "asset": "source.mp4"},
+              "section": "e"}],
+            self.assets, 320, 180, 10, self.out)
+        try:
+            # sample layers never get a stream decoder at all
+            self.assertIsNone(comp.layers[1]._decoder)
+            t = 0.0
+            while t < 5.0:
+                img, _key = comp.frame_at(t)
+                self.assertIsNotNone(img)
+                self.assertLessEqual(
+                    live_decoders(comp), 1,
+                    f"decoder accumulation at t={t:.1f}")
+                t += 0.25
+            # past the last section: no decoder left running
+            img, _key = comp.frame_at(5.5)
+            self.assertIsNone(img)
+            self.assertEqual(live_decoders(comp), 0)
+        finally:
+            comp.close()
+        self.assertEqual(live_decoders(comp), 0)
+
 
 def _words():
     return [
