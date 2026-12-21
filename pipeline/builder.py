@@ -249,6 +249,11 @@ def registry_prompt_text(prims, strategies) -> str:
 
 # ---------- harness ----------
 
+def harness_headers() -> dict:
+    tok = os.environ.get("HARNESS_API_TOKEN", "").strip()
+    return {"Authorization": f"Bearer {tok}"} if tok else {}
+
+
 def harness_url() -> str:
     return os.environ.get("HARNESS_URL", "http://127.0.0.1:18085").rstrip("/")
 
@@ -257,7 +262,7 @@ def _fetch_models(url: str | None = None) -> list[dict]:
     base = (url or harness_url()).rstrip("/")
     try:
         with httpx.Client(timeout=30, trust_env=False) as client:
-            r = client.get(f"{base}/v1/models")
+            r = client.get(f"{base}/v1/models", headers=harness_headers())
             r.raise_for_status()
             return r.json().get("data", [])
     except Exception:
@@ -317,7 +322,7 @@ def harness_chat_message(model: str, messages: list[dict], url: str | None = Non
     if tools:
         body["tools"] = tools
     with httpx.Client(timeout=HARNESS_TIMEOUT_S, trust_env=False) as client:
-        r = client.post(f"{base}/v1/chat/completions", json=body)
+        r = client.post(f"{base}/v1/chat/completions", json=body, headers=harness_headers())
         r.raise_for_status()
         data = r.json()
     choices = data.get("choices") or []
