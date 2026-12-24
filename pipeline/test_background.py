@@ -438,11 +438,44 @@ class TestRenderPlanHook(unittest.TestCase):
             "uses": [], "directives": [], "links": []}])
         ctx = self._ctx(plan)
         self.assertEqual(len(ctx.backgrounds), 1)
-        # the window is the section's own span: line 1, 10.0-11.6.
-        self.assertEqual(ctx.backgrounds[0]["start"], 10.0)
-        self.assertEqual(ctx.backgrounds[0]["end"], 11.6)
+        # every section backgrounded -> windows tile the song
+        # (2026-12-23): the single layer covers 0..duration, not
+        # just its section's sung span 10.0-11.6, so instrumental
+        # gaps don't render black.
+        self.assertEqual(ctx.backgrounds[0]["start"], 0.0)
+        self.assertEqual(ctx.backgrounds[0]["end"], 20.0)
         self.assertEqual(ctx.backgrounds[0]["spec"]["asset"],
                          "source.mp4")
+
+    def test_background_windows_tile_between_sections(self):
+        # two backgrounded sections with an instrumental gap
+        # between their sung spans (11.6 -> 12.0): the first layer
+        # extends to the second's start, the second to the end.
+        def section(name, line):
+            return {"name": name, "range": {"lines": [line, line]},
+                    "background": {"kind": "footage",
+                                   "asset": "source.mp4"},
+                    "moves": [], "uses": [], "directives": [],
+                    "links": []}
+        ctx = self._ctx(self._plan([section("a", 1),
+                                    section("b", 2)]))
+        self.assertEqual(
+            [(b["start"], b["end"]) for b in ctx.backgrounds],
+            [(0.0, 12.0), (12.0, 20.0)])
+
+    def test_partial_backgrounds_keep_black_gaps(self):
+        # a section without a background keeps the authored black
+        # gap: no tiling when coverage is partial.
+        plan = self._plan([
+            {"name": "a", "range": {"lines": [1, 1]},
+             "background": {"kind": "footage", "asset": "source.mp4"},
+             "moves": [], "uses": [], "directives": [], "links": []},
+            {"name": "b", "range": {"lines": [2, 2]},
+             "moves": [], "uses": [], "directives": [], "links": []}])
+        ctx = self._ctx(plan)
+        self.assertEqual(
+            [(b["start"], b["end"]) for b in ctx.backgrounds],
+            [(10.0, 11.6)])
 
     def test_missing_asset_fails_at_build_backgrounds(self):
         plan = self._plan([{

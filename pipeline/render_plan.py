@@ -2181,6 +2181,24 @@ def apply_plan(ctx, plan, resolver):
         apply_link(ctx, ln, all_words, all_lines, "__top__")
     for section in plan.get("sections", []):
         apply_section(ctx, section, resolver)
+    # (2026-12-23) a playbook that backgrounds every section means
+    # continuous coverage, but a range section's window is only its
+    # first-to-last sung line — the instrumental gaps between
+    # sections fell outside every layer and rendered black (head.on
+    # .down: 14 black windows, ~30s, worst 6s before chorus 1, in a
+    # playbook whose clip ranges tile the whole song). When every
+    # section carries a background, tile the windows: each layer
+    # runs until the next starts, the first from 0, the last to the
+    # song's end. A playbook with some unbackgrounded sections
+    # keeps black gaps exactly as authored.
+    sections = plan.get("sections", [])
+    if sections and len(ctx.backgrounds) == len(sections):
+        ordered = sorted(ctx.backgrounds, key=lambda b: b["start"])
+        ordered[0]["start"] = 0.0
+        for cur, nxt in zip(ordered, ordered[1:]):
+            cur["end"] = max(cur["end"], nxt["start"])
+        ordered[-1]["end"] = max(ordered[-1]["end"], ctx.duration)
+        ctx.backgrounds = ordered
 
 
 # ---------------------------------------------------------------- default fallback
