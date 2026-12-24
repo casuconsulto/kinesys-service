@@ -1,117 +1,121 @@
 # kinesys service — upload a track, get a lyric video back
 
-Slice 1 (Dec 7, 2026) + manual render (Dec 8, 2026, 0.9.0): one
-user, one track, end to end. No login (Discord OAuth is a later
-slice), no community features. Uploading prepares the job
-(transcribe -> align -> stage); nothing renders until the
-playground's render button calls POST /jobs/{id}/render.
+the backend for kinesys, oz's kinetic-typography lyric-video tool:
+upload a song (and ideally its lyrics), and the service transcribes
+it, aligns the lyric lines to the audio word by word, stages a
+render plan, and — when told to render — produces an mp4 with the
+words animated on screen. the editing surface is the playground at
+https://kinesys.casuconsulto.click/; this service is its api and
+render box.
 
-## shape decision
+live: https://api.casuconsulto.click:8001/ (`GET /health` answers
+`{"ok": true, ...}`). history and shape decisions:
+[docs/history.md](docs/history.md).
 
-**FastAPI behind Caddy TLS on api.casuconsulto.click:8001**
-(`https://api.casuconsulto.click:8001/`), uvicorn on internal
-127.0.0.1:8002,
-systemd `kinesys.service` on the AWS box. Why this shape and not
-the alternatives:
+**there is no login and no auth.** anyone who can reach the url can
+submit jobs, list jobs, and read their outputs. treat every job as
+public; do not upload anything private.
 
-- **Vercel API routes proxying to EC2** — rejected. Uploads through
-  Vercel serverless hit body-size limits and function timeouts, and a
-  render takes minutes. The playground stays on Vercel untouched.
-- **A subdomain / Caddy route** — done Dec 7, 2026. `api.casuconsulto.click`
-  already pointed at the box and Caddy already held a valid cert for it,
-  so the route was just a new Caddy block (`https://api.casuconsulto.click:8001`
-  -> 127.0.0.1:8002) with the service moved to the internal port first.
-  The gigglebitch API (`api.casuconsulto.click` -> :8000 on 443) was
-  untouched and verified still healthy after the reload.
-- **EC2-direct on its own port** — the gigglebitch API already runs
-  this way (:8000, http). Same pattern, isolated port, nothing shared.
+## how a job flows
+
+uploading prepares the job; nothing renders until a render request
+arrives. jobs run one at a time on the box (a small ec2 instance —
+amazon's rented server — with about 1gb of ram); the rest wait in a
+fifo queue.
+
+1. **transcribe** — word timings from the audio. when a Groq api key
+   is configured on the box, transcription goes to Groq (a hosted
+   speech-to-text api); otherwise it runs locally with faster-whisper
+   (the `small` model, cpu). timings are cached by audio hash, so the
+   same audio is never transcribed twice. the transcript's words are
+   never trusted as lyrics — only its timings are used.
+2. **align** — the uploaded lyric sheet is parsed into sung lines
+   (blank lines skipped, `[tags]` are section markers, `[voice 1]` /
+   `[voice 2]` split the two voices) and matched against the word
+   timings. with no lyric sheet, the transcription itself becomes the
+   lines, marked `auto_transcribed` and unreliable. a separate
+   subscriber process can refine cached timings with WhisperX (a
+   forced-alignment model) over the event stream below.
+3. **stage** — if a `.play` / `.strat` file was uploaded, it is
+   compiled to a render plan. these are kinesys's own little
+   languages: a playbook (`.play`) says what each section of the song
+   looks like, a strategy (`.strat`) is a reusable animation recipe.
+   the job then rests in `ready_to_render`.
+4. **render** — `POST /jobs/{id}/render`, optionally carrying the
+   playground's current playbook and strategies, renders frames and
+   muxes them with the audio: h264 crf 20, aac 192k. default stage is
+   1024×1024 at 24fps; a playbook's `output` line or the render
+   request can override width/height/fps for that render. a section
+   can carry a `background`: video footage (a job asset, named by
+   bare filename) or a generative animation under the type.
+
+a service restart marks interrupted jobs failed rather than leaving
+them stuck; `ready_to_render` jobs rest through a restart and can
+still be rendered. failed jobs are resubmitted, not retried.
 
 ## endpoints
 
 | method | path | what |
 |---|---|---|
 | GET | `/` | upload page (drag-and-drop + picker) |
-| GET | `/health` | `{"ok": true, ...}` |
-| POST | `/jobs` | multipart: `audio` (required), `lyrics` (optional but strongly recommended), `play` (.play, optional), `strat` (.strat, optional), `title` (optional), `assets` (0.9.8: video files for section backgrounds, stored in `input/assets/` by bare filename) -> 202 `{"job_id", "status": "queued"}`. No lyrics means the lyric lines are built from whisper's own transcription, marked `auto_transcribed` (unreliable — the upload page warns up front). |
-| POST | `/jobs/{id}/assets` | (0.9.8) multipart: `assets` — add video footage to an existing job (409 while it is rendering). A playbook's `background` names an asset by bare filename; the renderer resolves it from `input/assets/`. |
-| GET | `/jobs/{id}/assets` | (0.9.8) the job's assets (name, bytes). |
-| POST | `/jobs/{id}/render` | `{playbook_dsl?, strategies?, width?, height?, fps?}` -> 202. Manual render: the job must be `ready_to_render` (or `done`, for a re-render). Strategies are `[{name, dsl}]`, compiled here, workspace-first at render time. No playbook means the staged plan renders. `width`/`height`/`fps` (0.9.8) override the playbook's `output` for this render only. |
+| GET | `/health` | `{"ok": true, "service", "version", "queue"}` |
+| POST | `/jobs` | multipart: `audio` (required), `lyrics`, `play`, `strat`, `title`, `assets` (video files for section backgrounds) -> 202 `{"job_id", "status": "queued"}`. an invalid `.play`/`.strat` is rejected with 400 before any job is created |
 | GET | `/jobs` | list of jobs |
 | GET | `/jobs/{id}` | status (stage, counts, plan, error) |
+| POST | `/jobs/{id}/assets` | add video footage to an existing job (409 while rendering) |
+| GET | `/jobs/{id}/assets` | the job's assets (name, bytes) |
+| POST | `/jobs/{id}/render` | `{playbook_dsl?, strategies?, width?, height?, fps?}` -> 202; job must be `ready_to_render` (or `done`, to re-render) |
+| GET | `/jobs/{id}/song` | playground payload: lines with per-word timings |
+| GET | `/jobs/{id}/audio` | the uploaded audio |
 | GET | `/jobs/{id}/video` | finished mp4 (409 until done) |
-| GET | `/jobs/{id}/timings` | word timings JSON |
-| GET | `/jobs/{id}/alignment` | line alignment JSON |
-| GET | `/jobs/{id}/plan` | staging plan JSON |
+| GET | `/jobs/{id}/timings` | word timings json |
+| GET | `/jobs/{id}/alignment` | line alignment json |
+| GET | `/jobs/{id}/plan` | staging plan json |
+| GET | `/jobs/{id}/log` | job log so far, plain text |
+| GET | `/jobs/{id}/log/stream` | job log as a live event stream (sse) |
+| POST | `/dsl/validate` | `{dsl, ...}` -> always 200 `{valid, layers, errors, warnings, normalized}` |
+| GET | `/prims` | the 10 layer-0 animation primitives (position, scale, …) with defaults and syntax — the editor's autocomplete source |
+| GET | `/strategies` | the system strategy library, compiled live from `pipeline/dsl/system/*.strat` |
+| POST | `/builder/chat` | one conversational-builder turn: describe a look, get a validated playbook draft back. draft-only — never renders or submits a job |
+| GET | `/events` | transcription-cache event stream (sse, replayable by last-event-id); the align subscriber listens here |
+| GET/POST | `/cache/...` | read/write the transcription cache by audio+prompt hash; the align subscriber's return path |
 
-## pipeline per job
-
-1. **transcribe** — `pipeline/transcribe_upload.py`: ffmpeg decode to
-   16kHz mono wav, faster-whisper **small** int8 CPU, `initial_prompt`
-   seeded from the uploaded lyrics, `vad_filter=False`,
-   `word_timestamps=True`. Timings only — whisper's words are never
-   trusted. (Standalone version of the proven `transcribe_track.py`;
-   no Suno DB involved.)
-2. **align** — `pipeline/align_upload.py`: the uploaded lyric sheet
-   parsed into sung lines (blank lines skipped, `[tags]` are section
-   markers, `[voice 1]`/`[voice 2]` split oz/aux, otherwise one
-   `solo` voice), difflib SequenceMatcher against whisper tokens,
-   same interpolation + polish as the proven `align.py`. The generic
-   aligner reproduces the proven dj-guest alignment exactly
-   (75 lines, 74 matched / 1 interp, zero diffs).
-3. **stage** — if a `.play`/`.strat` was uploaded, the DSL v0.3
-   compiler (`pipeline/dsl/`, vendored — see below) compiles it to v2 plan JSON
-   and stores it. **The job then rests in `ready_to_render`** —
-   nothing renders until POST /jobs/{id}/render arrives with the
-   playground's playbook (or a re-render request). A render with a
-   playbook renders through `render_plan.py` with the playground's
-   strategies workspace-first; a render with no playbook renders
-   the staged plan (default fly-in/scale driver, or the uploaded
-   .play/.strat).
-4. **render** — `pipeline/render_service.py`: generic version of the
-   proven `render_flyin_scale.py` (demo_song, 9/9 frame checks):
-   center-stack fly-in + scale tween, one word at a time, 0.3s fixed
-   IN, voice colors oz white / aux gold / solo white. A compiled
-   playbook renders through `pipeline/render_plan.py` instead. Frames
-   piped to ffmpeg: **h264 crf 20, aac 192k** — the same output spec
-   as the proven renders. The stage size is parameterized (0.9.8):
-   a playbook's `output W x H [, F fps]`, or `width`/`height`/`fps`
-   on the render request, else the original 1024×1024 @ 24fps.
-   A section may carry a `background` — footage (or a generative
-   animation) under the type, from a job asset by bare filename
-   (`pipeline/background.py`: footage/sample/clip, contain fit,
-   seeded deterministic sampling with a transmission glitch).
-   See `pipeline/dsl/dsl-spec-2026-12-04.md` (0.9.8 section) and
-   `pipeline/dsl/examples/background.play`.
-
-Jobs run **one at a time** (the t3.micro has 909Mi RAM; whisper
-small needs the 2GB swapfile `deploy.sh` creates). The rest wait in
-a FIFO queue. A service restart marks interrupted jobs failed
-rather than leaving them stuck.
+cors is scoped to the playground origin for its reads and its two
+writes (upload, render) plus builder chat. that is a browser
+convenience, not access control — see the no-auth note above.
 
 ## layout
 
 ```
-kinesys-service/
-  server.py            — FastAPI app (routes only)
-  worker.py            — job queue + pipeline orchestration
-  pipeline/
-    kinetic.py         — layer-0 renderer (verbatim, proven Dec 4)
-    transcribe_upload.py / align_upload.py / render_service.py
-    dsl/               — DSL v0.3 parser+compiler (vendored, see below)
-  static/index.html    — upload page (drag-and-drop, no login UI)
-  kinesys.service      — systemd unit (uvicorn 127.0.0.1:8002)
-  deploy.sh            — rsync + remote setup + SG + smoke test
-  data/                — job dirs (gitignored, lives on the box)
+server.py            fastapi app (routes only)
+worker.py            job queue + pipeline orchestration
+pipeline/
+  transcribe_upload.py / groq_transcribe.py   transcription
+  align_upload.py / align_subscriber.py       lyric alignment
+  transcription_cache.py                      hash-keyed timing cache
+  render_plan.py / render_service.py          frame renderers
+  background.py                               section backgrounds
+  kinetic.py                                  layer-0 renderer
+  builder.py                                  conversational builder
+  declaration.json + _bacchus_tables.py       generated prim/easing tables
+  dsl/                                        playbook/strategy language
+                                              (vendored, see below)
+static/index.html    upload page
+kinesys.service      systemd unit (uvicorn on 127.0.0.1:8002,
+                     behind caddy tls on :8001)
+kinesys-align-subscriber.service   align subscriber unit (vm side)
+deploy.sh            rsync + remote setup + smoke test
+data/                job dirs + cache db (gitignored, lives on the box)
 ```
 
 ## vendored dsl copy
 
-`pipeline/dsl/` is a vendored copy of the canonical kinesys DSL at
-`~/workspace/suno/lyric-video/dsl/`. That tree is not a git repo, so
-this repo's copy plus the hash manifest
-`pipeline/dsl-vendored.sha256` are the versioned record. Never
-hand-edit `pipeline/dsl/`: edit canonical, then sync — copy and
-manifest are rewritten as one deliberate act and committed together:
+`pipeline/dsl/` is a vendored copy of the canonical kinesys dsl at
+`~/workspace/suno/lyric-video/dsl/`. that tree is not a git repo, so
+this repo's copy plus the hash manifest `pipeline/dsl-vendored.sha256`
+are the versioned record. never hand-edit `pipeline/dsl/`: edit
+canonical, then sync — copy and manifest are rewritten as one
+deliberate act and committed together:
 
 ```bash
 node scripts/sync-dsl.mjs           # canonical -> pipeline/dsl/ + manifest
@@ -119,56 +123,45 @@ node scripts/sync-dsl.mjs --check   # verify only; exit 1 on divergence
 ```
 
 `pipeline/test_vendored_dsl.py` asserts vendored-vs-manifest in the
-test suite (and canonical-vs-manifest when canonical is present on
-the machine), so drift fails tests instead of being a memory.
-Excluded from copy/manifest: `__pycache__/`, `*.pyc`, and `vscode/`
-(the editor extension lives only in canonical). Canonical path
-override: `KINESYS_DSL_CANONICAL=/path/to/dsl`. This enforcement is
-the bacchus-nauer §12.1 stopgap; slice 1 replaces the copy with
-generated artifacts.
+test suite (and canonical-vs-manifest when canonical is present), so
+drift fails tests instead of being a memory. excluded from
+copy/manifest: `__pycache__/`, `*.pyc`, and `vscode/` (the editor
+extension lives only in canonical). canonical path override:
+`KINESYS_DSL_CANONICAL=/path/to/dsl`. the dsl spec itself is
+`pipeline/dsl/dsl-spec-2026-12-04.md`, with examples beside it.
 
-## deploy
+## run / deploy
+
+locally, with python 3 and the dependencies `deploy.sh` installs
+(fastapi, uvicorn, python-multipart, faster-whisper, numpy, pillow,
+httpx) plus ffmpeg on path:
 
 ```bash
-./deploy.sh   # from the VM; needs ~/.ssh/bouncer-aws.pem + the awscli venv
+uvicorn server:app --host 127.0.0.1 --port 8002
+python3 -m unittest discover -s pipeline -p 'test_*.py'
 ```
 
-## limits (0.9.0, honest)
+deploy to the box:
 
-- https via Caddy on api.casuconsulto.click:8001; the box IP URL is dead.
-- one job at a time; a 4.5-minute track takes ~10–20 minutes wall
-  clock (transcribe + 24fps render on 2 vCPU) — but prepare and
-  render are separate now, so the wait splits across the two steps.
-- audio cap 100MB; mp3/wav/m4a/flac/ogg/aac/opus.
-- lyrics optional: no sheet means whisper's auto-transcription is
-  the lyric lines, marked unreliable.
-- no auth, no per-user anything: anyone with the URL can submit
-  and list jobs. Discord OAuth is the next slice.
-- jobs are not retried after a restart (marked failed, resubmit) —
-  except `ready_to_render` jobs, which rest through a restart and
-  can still be rendered.
+```bash
+./deploy.sh   # from the vm; needs the box ssh key + aws cli venv
+              # (paths are at the top of the script)
 ```
 
-## next slice (not this one)
+the script rsyncs code, installs deps, creates the 2gb swapfile the
+local whisper model needs, warms the model, installs/restarts the
+systemd unit, opens port 8001 in the security group, and smoke-tests
+`/health`. it does not touch caddy, dns, or the playground site. the
+Groq key, when used, lives in an env file on the box only — never in
+this repo; without it the service transcribes locally.
 
-- render from the compiled v2 plan JSON (generic v2 renderer),
-  so `.play`/`.strat` uploads actually drive the video.
-- Discord OAuth login + per-user jobs.
-- TLS via a hostname + Caddy route (needs DNS).
-- the interface oz is imagining (he hasn't described it yet — do
-  not invent it).
-- faster renders (bigger box, or `-preset veryfast` if quality
-  holds), job retry after restart, retention/cleanup policy.
-```
+## limits
 
-
-## box notes (ec2, not in this repo)
-
-- **needrestart pin (2026-12-08):** `kinesys.service` is blacklisted from
-  auto-restart in `/etc/needrestart/needrestart.conf`
-  (`qr(^kinesys) => 0` in `$nrconf{override_rc}`, backup at
-  `needrestart.conf.bak-2026-12-08`). why: unattended-upgrades at
-  06:11 utc dec 8 restarted the service mid-render and killed job
-  7ad712f23e66 38.8s in. with the pin, library upgrades no longer
-  restart kinesys — it restarts on the next deploy instead. if the
-  box is ever rebuilt, re-apply this pin.
+- one job at a time; a 4.5-minute track takes roughly 10–20 minutes
+  of wall clock end to end on the box, split across prepare and
+  render.
+- audio cap 100mb; mp3/wav/m4a/flac/ogg/aac/opus. video assets cap
+  500mb each, 10 per job.
+- lyrics optional, but a job without them renders the
+  auto-transcription, which is unreliable.
+- no auth, no per-user anything (see the top).
